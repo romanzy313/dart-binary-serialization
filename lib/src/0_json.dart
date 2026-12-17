@@ -1,10 +1,6 @@
-/// Unsafe json method of serialization
-
 import 'dart:convert';
 
 import 'schema.dart';
-
-export 'schema.dart';
 
 extension PhotoJson on Photo {
   static Photo fromJson(Map<String, Object?> json) => Photo(

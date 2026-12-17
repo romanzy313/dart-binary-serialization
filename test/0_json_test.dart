@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:dart_binary_serialization/src/0_json.dart';
+import 'package:dart_binary_serialization/dart_binary_serialization.dart';
 import 'package:test/test.dart';
 
 void main() {
