@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:dart_binary_serialization/src/1_byte_data.dart';
 import 'package:test/test.dart';
 
@@ -10,5 +12,48 @@ void main() {
 
     final decoded = PhotoByteData.fromByteData(encoded);
     expect(decoded, photo);
+  });
+
+  test('rejects out-of-range writer values before modifying the buffer', () {
+    final writer = Writer()..writeByte(42);
+    for (final value in [-1, 0x100]) {
+      expect(() => writer.writeByte(value), throwsFormatException);
+    }
+    for (final value in [-1, 0x100000000]) {
+      expect(() => writer.writeLength(value), throwsFormatException);
+    }
+    expect(writer.takeBytes(), [42]);
+  });
+
+  test('rejects truncated binary input', () {
+    final encoded = photo.toByteData();
+    for (var length = 0; length < encoded.length; length++) {
+      final truncated = Uint8List.sublistView(encoded, 0, length);
+      expect(
+        () => PhotoByteData.fromByteData(truncated),
+        throwsFormatException,
+      );
+    }
+  });
+
+  test('rejects malformed UTF-8 filenames', () {
+    final encoded = photo.toByteData()..[4] = 0xFF;
+    expect(() => PhotoByteData.fromByteData(encoded), throwsFormatException);
+  });
+
+  test('rejects unknown edit tags', () {
+    final encoded = photo.toByteData();
+    final firstTagOffset = 4 + photo.filename.length + 8 + 8 + 1 + 4;
+    encoded[firstTagOffset] = 0xFF;
+    expect(
+      () => PhotoByteData.fromByteData(encoded),
+      throwsA(
+        isA<FormatException>().having(
+          (error) => error.offset,
+          'offset',
+          firstTagOffset,
+        ),
+      ),
+    );
   });
 }

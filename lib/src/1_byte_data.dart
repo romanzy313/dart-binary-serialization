@@ -7,20 +7,22 @@ export 'schema.dart';
 
 extension PhotoByteData on Photo {
   static Photo fromByteData(Uint8List bytes) {
-    final reader = _Reader(bytes);
+    final reader = Reader(bytes);
+    final filename = utf8.decode(reader.readBytes());
+    final metadata = _PhotoMetadataByteData.read(reader);
+    final editCount = reader.readLength();
     return Photo(
-      filename: utf8.decode(reader.readBytes()),
-      metadata: _PhotoMetadataByteData.read(reader),
-      edits: List.generate(
-        reader.readLength(),
-        (_) => _PhotoEditByteData.read(reader),
-      ),
+      filename: filename,
+      metadata: metadata,
+      edits: [
+        for (var i = 0; i < editCount; i++) _PhotoEditByteData.read(reader),
+      ],
       imageBytes: reader.readBytes(),
     );
   }
 
   Uint8List toByteData() {
-    final writer = _Writer();
+    final writer = Writer();
     writer.writeBytes(utf8.encode(filename));
     _PhotoMetadataByteData(metadata).write(writer);
     writer.writeLength(edits.length);
@@ -33,13 +35,13 @@ extension PhotoByteData on Photo {
 }
 
 extension _PhotoMetadataByteData on PhotoMetadata {
-  static PhotoMetadata read(_Reader reader) => PhotoMetadata(
+  static PhotoMetadata read(Reader reader) => PhotoMetadata(
     width: reader.readInt(),
     height: reader.readInt(),
     isFavorite: reader.readByte() != 0,
   );
 
-  void write(_Writer writer) {
+  void write(Writer writer) {
     writer.writeInt(width);
     writer.writeInt(height);
     writer.writeByte(isFavorite ? 1 : 0);
@@ -49,18 +51,24 @@ extension _PhotoMetadataByteData on PhotoMetadata {
 enum _EditTag { crop, rotate }
 
 extension _PhotoEditByteData on PhotoEdit {
-  static PhotoEdit read(_Reader reader) =>
-      switch (_EditTag.values[reader.readByte()]) {
-        _EditTag.crop => PhotoEditCrop(
-          reader.readInt(),
-          reader.readInt(),
-          reader.readInt(),
-          reader.readInt(),
-        ),
-        _EditTag.rotate => PhotoEditRotate(reader.readDouble()),
-      };
+  static PhotoEdit read(Reader reader) {
+    final offset = reader._offset;
+    final tag = reader.readByte();
+    if (tag >= _EditTag.values.length) {
+      throw FormatException('Unknown photo edit tag: $tag', null, offset);
+    }
+    return switch (_EditTag.values[tag]) {
+      _EditTag.crop => PhotoEditCrop(
+        reader.readInt(),
+        reader.readInt(),
+        reader.readInt(),
+        reader.readInt(),
+      ),
+      _EditTag.rotate => PhotoEditRotate(reader.readDouble()),
+    };
+  }
 
-  void write(_Writer writer) {
+  void write(Writer writer) {
     switch (this) {
       case PhotoEditCrop(:final x, :final y, :final width, :final height):
         writer.writeByte(_EditTag.crop.index);
@@ -75,16 +83,27 @@ extension _PhotoEditByteData on PhotoEdit {
   }
 }
 
-class _Writer {
+class Writer {
   final _bytes = BytesBuilder(copy: false);
 
-  /// Returns the bytes currently contained in this write and clears it.
+  /// Returns the bytes currently contained in this writer and clears it.
   Uint8List takeBytes() => _bytes.takeBytes();
 
-  void writeByte(int value) => _bytes.addByte(value);
+  void writeByte(int value) {
+    if (value < 0 || value > 0xFF) {
+      throw FormatException('writeByte value out of range: $value');
+    }
+    _bytes.addByte(value);
+  }
 
   // ByteData uses big-endian byte order by default.
-  void writeLength(int value) => _add(ByteData(4)..setUint32(0, value));
+  void writeLength(int value) {
+    if (value < 0 || value > 0xFFFFFFFF) {
+      throw FormatException('writeLength value out of range: $value');
+    }
+    _add(ByteData(4)..setUint32(0, value));
+  }
+
   void writeInt(int value) => _add(ByteData(8)..setInt64(0, value));
   void writeDouble(double value) => _add(ByteData(8)..setFloat64(0, value));
 
@@ -96,22 +115,36 @@ class _Writer {
   void _add(ByteData data) => _bytes.add(Uint8List.sublistView(data));
 }
 
-class _Reader {
+class Reader {
   final ByteData _data;
   int _offset = 0;
 
-  _Reader(Uint8List bytes) : _data = ByteData.sublistView(bytes);
+  new(Uint8List bytes) : _data = ByteData.sublistView(bytes);
 
-  int readByte() => _data.getUint8(_advance(1));
-  int readLength() => _data.getUint32(_advance(4));
-  int readInt() => _data.getInt64(_advance(8));
-  double readDouble() => _data.getFloat64(_advance(8));
+  T _safe<T>(String operation, T Function() readFn) {
+    final offset = _offset;
+    try {
+      return readFn();
+    } on RangeError catch (error, stack) {
+      _offset = offset;
+      Error.throwWithStackTrace(
+        FormatException('$operation failed: $error', null, offset),
+        stack,
+      );
+    }
+  }
 
-  Uint8List readBytes() {
-    final length = readLength();
+  int readByte() => _safe('readByte', () => _data.getUint8(_advance(1)));
+  int readLength() => _safe('readLength', () => _data.getUint32(_advance(4)));
+  int readInt() => _safe('readInt', () => _data.getInt64(_advance(8)));
+  double readDouble() =>
+      _safe('readDouble', () => _data.getFloat64(_advance(8)));
+
+  Uint8List readBytes() => _safe('readBytes', () {
+    final length = _data.getUint32(_advance(4));
     final start = _advance(length);
     return Uint8List.fromList(Uint8List.sublistView(_data, start, _offset));
-  }
+  });
 
   int _advance(int length) {
     final start = _offset;
