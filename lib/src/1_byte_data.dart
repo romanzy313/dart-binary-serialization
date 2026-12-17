@@ -3,8 +3,6 @@ import 'dart:typed_data';
 
 import 'schema.dart';
 
-export 'schema.dart';
-
 extension PhotoByteData on Photo {
   static Photo fromByteData(Uint8List bytes) {
     final reader = Reader(bytes);
