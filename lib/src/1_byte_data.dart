@@ -51,33 +51,27 @@ extension _PhotoMetadataByteData on PhotoMetadata {
 enum _EditTag { crop, rotate }
 
 extension _PhotoEditByteData on PhotoEdit {
-  static PhotoEdit read(Reader reader) {
-    final offset = reader._offset;
-    final tag = reader.readByte();
-    if (tag >= _EditTag.values.length) {
-      throw FormatException('Unknown photo edit tag: $tag', null, offset);
-    }
-    return switch (_EditTag.values[tag]) {
-      _EditTag.crop => PhotoEditCrop(
-        reader.readInt(),
-        reader.readInt(),
-        reader.readInt(),
-        reader.readInt(),
-      ),
-      _EditTag.rotate => PhotoEditRotate(reader.readDouble()),
-    };
-  }
+  static PhotoEdit read(Reader reader) =>
+      switch (reader.readEnum(_EditTag.values)) {
+        _EditTag.crop => PhotoEditCrop(
+          reader.readInt(),
+          reader.readInt(),
+          reader.readInt(),
+          reader.readInt(),
+        ),
+        _EditTag.rotate => PhotoEditRotate(reader.readDouble()),
+      };
 
   void write(Writer writer) {
     switch (this) {
       case PhotoEditCrop(:final x, :final y, :final width, :final height):
-        writer.writeByte(_EditTag.crop.index);
+        writer.writeEnum(_EditTag.crop);
         writer.writeInt(x);
         writer.writeInt(y);
         writer.writeInt(width);
         writer.writeInt(height);
       case PhotoEditRotate(:final angle):
-        writer.writeByte(_EditTag.rotate.index);
+        writer.writeEnum(_EditTag.rotate);
         writer.writeDouble(angle);
     }
   }
@@ -95,6 +89,8 @@ class Writer {
     }
     _bytes.addByte(value);
   }
+
+  void writeEnum<T extends Enum>(T value) => writeInt(value.index);
 
   // ByteData uses big-endian byte order by default.
   void writeLength(int value) {
@@ -135,6 +131,15 @@ class Reader {
   }
 
   int readByte() => _safe('readByte', () => _data.getUint8(_advance(1)));
+
+  T readEnum<T extends Enum>(List<T> values) {
+    final offset = _offset;
+    final index = readInt();
+    if (index >= 0 && index < values.length) return values[index];
+    _offset = offset;
+    throw FormatException('Unknown enum index: $index', null, offset);
+  }
+
   int readLength() => _safe('readLength', () => _data.getUint32(_advance(4)));
   int readInt() => _safe('readInt', () => _data.getInt64(_advance(8)));
   double readDouble() =>

@@ -5,7 +5,23 @@ import 'package:test/test.dart';
 
 import 'helpers.dart';
 
+enum _TestTag { first, second }
+
 void main() {
+  test('writes and reads enum indices as 64-bit integers', () {
+    final writer = Writer()
+      ..writeEnum(_TestTag.first)
+      ..writeEnum(_TestTag.second);
+    final bytes = writer.takeBytes();
+    expect(bytes.lengthInBytes, 16);
+    final ints = Reader(bytes);
+    expect([ints.readInt(), ints.readInt()], [0, 1]);
+
+    final reader = Reader(bytes);
+    expect(reader.readEnum(_TestTag.values), _TestTag.first);
+    expect(reader.readEnum(_TestTag.values), _TestTag.second);
+  });
+
   test('round-trips ByteData', () {
     final encoded = photo.toByteData();
     print('ByteData encoded size: ${encoded.lengthInBytes} bytes');
