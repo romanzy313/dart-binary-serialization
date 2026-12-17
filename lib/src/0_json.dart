@@ -1,26 +1,19 @@
 /// Unsafe json method of serialization
 
 import 'dart:convert';
-import 'dart:typed_data';
 
-class Photo {
-  final String filename;
-  final PhotoMetadata metadata;
-  final List<PhotoEdit> edits;
-  final Uint8List imageBytes;
+import 'schema.dart';
 
-  const new({
-    required this.filename,
-    required this.metadata,
-    required this.edits,
-    required this.imageBytes,
-  });
+export 'schema.dart';
 
-  factory Photo.fromJson(Map<String, Object?> json) => Photo(
+extension PhotoJson on Photo {
+  static Photo fromJson(Map<String, Object?> json) => Photo(
     filename: json['filename'] as String,
-    metadata: PhotoMetadata.fromJson(json['metadata'] as Map<String, Object?>),
+    metadata: PhotoMetadataJson.fromJson(
+      json['metadata'] as Map<String, Object?>,
+    ),
     edits: (json['edits'] as List<Object?>)
-        .map((edit) => PhotoEdit.fromJson(edit as Map<String, Object?>))
+        .map((edit) => PhotoEditJson.fromJson(edit as Map<String, Object?>))
         .toList(),
     imageBytes: base64Decode(json['imageBytes'] as String),
   );
@@ -33,18 +26,8 @@ class Photo {
   };
 }
 
-class PhotoMetadata {
-  final int width;
-  final int height;
-  final bool isFavorite;
-
-  const new({
-    required this.width,
-    required this.height,
-    required this.isFavorite,
-  });
-
-  factory PhotoMetadata.fromJson(Map<String, Object?> json) => PhotoMetadata(
+extension PhotoMetadataJson on PhotoMetadata {
+  static PhotoMetadata fromJson(Map<String, Object?> json) => PhotoMetadata(
     width: json['width'] as int,
     height: json['height'] as int,
     isFavorite: json['isFavorite'] as bool,
@@ -57,10 +40,8 @@ class PhotoMetadata {
   };
 }
 
-sealed class PhotoEdit {
-  const new();
-
-  factory PhotoEdit.fromJson(Map<String, Object?> json) =>
+extension PhotoEditJson on PhotoEdit {
+  static PhotoEdit fromJson(Map<String, Object?> json) =>
       switch (json['type'] as String) {
         'crop' => PhotoEditCrop(
           json['x'] as int,
@@ -82,16 +63,4 @@ sealed class PhotoEdit {
     },
     PhotoEditRotate(:final angle) => {'type': 'rotate', 'angle': angle},
   };
-}
-
-final class PhotoEditCrop extends PhotoEdit {
-  final int x, y, width, height;
-
-  const new(this.x, this.y, this.width, this.height);
-}
-
-final class PhotoEditRotate extends PhotoEdit {
-  final double angle;
-
-  const new(this.angle);
 }

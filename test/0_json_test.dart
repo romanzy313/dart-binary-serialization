@@ -13,20 +13,10 @@ void main() {
       imageBytes: Uint8List.fromList([0xDE, 0xAD, 0xBE, 0xFF]),
     );
 
-    final json = jsonDecode(jsonEncode(photo.toJson())) as Map<String, Object?>;
-    final decoded = Photo.fromJson(json);
+    final encoded = jsonEncode(photo.toJson());
+    final decoded = PhotoJson.fromJson(jsonDecode(encoded));
 
-    expect(photo, decoded);
-
-    expect(decoded.filename, photo.filename);
-    expect(decoded.metadata.width, photo.metadata.width);
-    expect(decoded.metadata.height, photo.metadata.height);
-    expect(decoded.metadata.isFavorite, photo.metadata.isFavorite);
-    expect(decoded.imageBytes, orderedEquals(photo.imageBytes));
-    expect(decoded.edits, hasLength(2));
-    final crop = decoded.edits[0] as PhotoEditCrop;
-    expect((crop.x, crop.y, crop.width, crop.height), (10, 20, 320, 240));
-    final rotate = decoded.edits[1] as PhotoEditRotate;
-    expect(rotate.angle, 45.5);
+    print("json encoded size: ${encoded.length}");
+    expect(decoded, photo);
   });
 }
