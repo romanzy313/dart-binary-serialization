@@ -1,6 +1,21 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'schema.dart';
+
+class JsonBinaryConverter {
+  const JsonBinaryConverter();
+
+  static Uint8List encode(Object value) {
+    final jsonString = jsonEncode(value);
+    return Uint8List.fromList(utf8.encode(jsonString));
+  }
+
+  static T decode<T>(Uint8List bytes) {
+    final jsonString = utf8.decode(bytes);
+    return jsonDecode(jsonString) as T;
+  }
+}
 
 extension PhotoJson on Photo {
   static Photo fromJson(Map<String, Object?> json) => Photo(
@@ -14,12 +29,17 @@ extension PhotoJson on Photo {
     imageBytes: base64Decode(json['imageBytes'] as String),
   );
 
+  static Photo fromJsonBytes(Uint8List bytes) =>
+      fromJson(JsonBinaryConverter.decode(bytes));
+
   Map<String, Object?> toJson() => {
     'filename': filename,
     'metadata': metadata.toJson(),
     'edits': edits.map((edit) => edit.toJson()).toList(),
     'imageBytes': base64Encode(imageBytes),
   };
+
+  Uint8List toJsonBytes() => JsonBinaryConverter.encode(toJson());
 }
 
 extension PhotoMetadataJson on PhotoMetadata {
